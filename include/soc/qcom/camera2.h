@@ -73,7 +73,9 @@ struct msm_cam_clk_setting {
 };
 
 struct v4l2_subdev_info {
+#ifdef CONFIG_LENOVO_DIR_CAMERA
 	uint32_t code;
+#endif
 	enum v4l2_colorspace colorspace;
 	uint16_t fmt;
 	uint16_t order;
