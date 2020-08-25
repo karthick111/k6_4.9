@@ -92,7 +92,7 @@ static int32_t msm_buf_mngr_get_buf(struct msm_buf_mngr_device *dev,
 		spin_unlock_irqrestore(&dev->buf_q_spinlock, flags);
 	} else {
 		pr_err("List not empty or msm_buf_mngr_hdl_cont_get_buf failed %pK\n",
-			new_entry->vb2_buf);
+			new_entry->vb2_v4l2_buf);
 		kfree(new_entry);
 	}
 	return rc;
