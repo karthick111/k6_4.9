@@ -1197,7 +1197,7 @@ void msm_fd_hw_remove_buffers_from_queue(struct msm_fd_device *fd,
 			msecs_to_jiffies(MSM_FD_PROCESSING_TIMEOUT_MS));
 		if (!time) {
 			/* Do a vb2 buffer done since it timed out */
-			vb2_buffer_done(&active_buffer->vb, VB2_BUF_STATE_DONE);
+			vb2_buffer_done(&active_buffer->vb_v4l2_buf.vb2_buf, VB2_BUF_STATE_DONE);
 			/* Remove active buffer */
 			msm_fd_hw_get_active_buffer(fd);
 			/* Schedule if other buffers are present in device */
