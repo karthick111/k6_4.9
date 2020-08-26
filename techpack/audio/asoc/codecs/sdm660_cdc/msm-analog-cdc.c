@@ -16,6 +16,7 @@
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/regulator/consumer.h>
+#include <linux/switch.h>
 #include <linux/workqueue.h>
 #include <linux/regmap.h>
 #include <sound/pcm.h>
@@ -84,7 +85,7 @@ enum {
 static const DECLARE_TLV_DB_SCALE(analog_gain, 0, 25, 1);
 static struct snd_soc_dai_driver msm_anlg_cdc_i2s_dai[];
 /* By default enable the internal speaker boost */
-static bool spkr_boost_en = true;
+static bool spkr_boost_en = false;
 
 static char on_demand_supply_name[][MAX_ON_DEMAND_SUPPLY_NAME_LENGTH] = {
 	"cdc-vdd-mic-bias",
@@ -2469,6 +2470,7 @@ static int msm_anlg_cdc_codec_enable_micbias(struct snd_soc_dapm_widget *w,
 	struct snd_soc_codec *codec = snd_soc_dapm_to_codec(w->dapm);
 	struct sdm660_cdc_priv *sdm660_cdc =
 				snd_soc_codec_get_drvdata(codec);
+	struct sdm660_cdc *mbhc = &sdm660_cdc->mbhc;
 	u16 micb_int_reg;
 	char *internal1_text = "Internal1";
 	char *internal2_text = "Internal2";
@@ -2500,7 +2502,8 @@ static int msm_anlg_cdc_codec_enable_micbias(struct snd_soc_dapm_widget *w,
 					0x02, 0x02);
 			snd_soc_update_bits(codec, micb_int_reg, 0x80, 0x80);
 		} else if (strnstr(w->name, internal2_text, strlen(w->name))) {
-			snd_soc_update_bits(codec, micb_int_reg, 0x10, 0x10);
+			if (!mbhc->mbhc_cfg->hs_ext_rbias)
+				snd_soc_update_bits(codec, micb_int_reg, 0x10, 0x10);
 			snd_soc_update_bits(codec, w->reg, 0x60, 0x00);
 		} else if (strnstr(w->name, internal3_text, strlen(w->name))) {
 			snd_soc_update_bits(codec, micb_int_reg, 0x2, 0x2);
@@ -4206,6 +4209,13 @@ static int msm_anlg_cdc_soc_probe(struct snd_soc_codec *codec)
 
 	snd_soc_dapm_sync(dapm);
 
+	sdm660_cdc_priv->mbhc.edev.name = "h2w";
+	ret = switch_dev_register(&sdm660_cdc_priv->mbhc.edev);
+	if (ret < 0) {
+	   dev_err(codec->dev, "switch_dev_register() failed: %d\n", ret);
+	   return ret;
+	}
+
 	return 0;
 }
 
@@ -4226,6 +4236,8 @@ static int msm_anlg_cdc_soc_remove(struct snd_soc_codec *codec)
 		   0);
 
 	wcd_mbhc_deinit(&sdm660_cdc_priv->mbhc);
+
+	switch_dev_unregister(&sdm660_cdc_priv->mbhc.edev);
 
 	return 0;
 }
