@@ -19,6 +19,14 @@ ifeq ($(CONFIG_ARCH_MSM8937), y)
 include $(srctree)/techpack/audio/config/msm8937auto.conf
 export
 endif
+ifeq ($(CONFIG_MACH_LENOVO_KARATE), y)
+export
+export CONFIG_SND_SOC_TS3A227E=y
+endif
+ifeq ($(CONFIG_MACH_LENOVO_KARATEP), y)
+export
+export CONFIG_SND_SOC_AW87319=y
+endif
 
 # Use USERINCLUDE when you must reference the UAPI directories only.
 USERINCLUDE     += \
