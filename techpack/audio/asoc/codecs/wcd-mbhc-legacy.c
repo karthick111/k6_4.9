@@ -151,8 +151,7 @@ static int wcd_check_cross_conn(struct wcd_mbhc *mbhc)
 	WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_ELECT_SCHMT_ISRC, 2);
 
 	WCD_MBHC_REG_READ(WCD_MBHC_ELECT_RESULT, swap_res);
-	pr_debug("%s: swap_res%x\n", __func__, swap_res);
-
+	pr_debug("%s: swap_res: %x\n", __func__, swap_res);
 	/*
 	 * Read reg hphl and hphr schmitt result with cross connection
 	 * bit. These bits will both be "0" in case of cross connection
@@ -169,9 +168,9 @@ static int wcd_check_cross_conn(struct wcd_mbhc *mbhc)
 
 	/* Disable schmitt trigger and restore micbias */
 	WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_ELECT_SCHMT_ISRC, reg1);
-	pr_debug("%s: leave, plug type: %d\n", __func__,  plug_type);
+	pr_debug("%s: leave, plug type: %s\n", __func__,  plug_type_string(plug_type));
 
-	return (plug_type == MBHC_PLUG_TYPE_GND_MIC_SWAP) ? true : false;
+	return (plug_type == MBHC_PLUG_TYPE_GND_MIC_SWAP) ? 1 : 0;
 }
 
 static bool wcd_is_special_headset(struct wcd_mbhc *mbhc)
@@ -474,6 +473,7 @@ static void wcd_correct_swch_plug(struct work_struct *work)
 	 * Check for any button press interrupts before starting 3-sec
 	 * loop.
 	 */
+	msleep(500);
 	rc = wait_for_completion_timeout(&mbhc->btn_press_compl,
 			msecs_to_jiffies(WCD_MBHC_BTN_PRESS_COMPL_TIMEOUT_MS));
 
@@ -485,7 +485,7 @@ static void wcd_correct_swch_plug(struct work_struct *work)
 		if (!btn_result && !hs_comp_res)
 			plug_type = MBHC_PLUG_TYPE_HEADSET;
 		else if (!btn_result && hs_comp_res)
-			plug_type = MBHC_PLUG_TYPE_HIGH_HPH;
+			plug_type = MBHC_PLUG_TYPE_HEADSET; // do not detect high_hph, for selffie stick
 		else
 			plug_type = MBHC_PLUG_TYPE_INVALID;
 	} else {
@@ -499,6 +499,9 @@ static void wcd_correct_swch_plug(struct work_struct *work)
 		cross_conn = wcd_check_cross_conn(mbhc);
 		try++;
 	} while (try < mbhc->swap_thr);
+#ifdef CONFIG_SND_SOC_TS3A227E
+    cross_conn = 0;
+#endif
 
 	/*
 	 * Check for cross connection 4 times.
@@ -593,13 +596,20 @@ correct_plug_type:
 		}
 
 		if ((!hs_comp_res) && (!is_pa_on)) {
+#ifdef CONFIG_SND_SOC_TS3A227E
+            /* because we already have the hardware based HPHL-HPHR validation, just bypass the default one */
+            wcd_check_cross_conn(mbhc);
+            ret = 0;
+#else
 			/* Check for cross connection*/
 			ret = wcd_check_cross_conn(mbhc);
+#endif
 			if (ret < 0) {
 				continue;
-			} else if (ret > 0) {
+			} else if (ret == 1) {
 				pt_gnd_mic_swap_cnt++;
 				no_gnd_mic_swap_cnt = 0;
+                pr_debug("%s: gnd mic swap count: %d\n", __func__, pt_gnd_mic_swap_cnt);
 				if (pt_gnd_mic_swap_cnt <
 						mbhc->swap_thr) {
 					continue;
@@ -619,6 +629,8 @@ correct_plug_type:
 			} else {
 				no_gnd_mic_swap_cnt++;
 				pt_gnd_mic_swap_cnt = 0;
+                pr_debug("%s: no gnd mic swap count: %d, spl_hs_count:%d\n", __func__,
+                    no_gnd_mic_swap_cnt, spl_hs_count);
 				plug_type = MBHC_PLUG_TYPE_HEADSET;
 				if ((no_gnd_mic_swap_cnt <
 				    GND_MIC_SWAP_THRESHOLD) &&
@@ -648,7 +660,7 @@ correct_plug_type:
 		WCD_MBHC_REG_READ(WCD_MBHC_MIC_SCHMT_RESULT, mic_sch);
 		if (hs_comp_res && !(hphl_sch || mic_sch)) {
 			pr_debug("%s: cable is extension cable\n", __func__);
-			plug_type = MBHC_PLUG_TYPE_HIGH_HPH;
+			plug_type = MBHC_PLUG_TYPE_HEADSET; // do not detect high_hph, for selffie stick,  wwy
 			wrk_complete = true;
 		} else {
 			pr_debug("%s: cable might be headset: %d\n", __func__,
@@ -702,16 +714,16 @@ correct_plug_type:
 	 */
 	if (!wrk_complete && ((plug_type == MBHC_PLUG_TYPE_HEADSET) ||
 	    (plug_type == MBHC_PLUG_TYPE_ANC_HEADPHONE))) {
-		pr_debug("%s: plug_type:0x%x already reported\n",
-			 __func__, mbhc->current_plug);
+		pr_debug("%s: plug_type:%s already reported\n",
+			 __func__, plug_type_string(mbhc->current_plug));
 		goto enable_supply;
 	}
 
 	if (plug_type == MBHC_PLUG_TYPE_HIGH_HPH &&
 		(!det_extn_cable_en)) {
 		if (wcd_is_special_headset(mbhc)) {
-			pr_debug("%s: Special headset found %d\n",
-					__func__, plug_type);
+			pr_debug("%s: Special headset found %s\n",
+					__func__, plug_type_string(plug_type));
 			plug_type = MBHC_PLUG_TYPE_HEADSET;
 			goto report;
 		}
@@ -727,8 +739,8 @@ report:
 		wcd_cancel_btn_work(mbhc);
 		plug_type = MBHC_PLUG_TYPE_HEADPHONE;
 	}
-	pr_debug("%s: Valid plug found, plug type %d wrk_cmpt %d btn_intr %d\n",
-			__func__, plug_type, wrk_complete,
+	pr_debug("%s: Valid plug found, plug type %s wrk_cmpt %d btn_intr %d\n",
+			__func__, plug_type_string(plug_type), wrk_complete,
 			mbhc->btn_press_intr);
 	WCD_MBHC_RSC_LOCK(mbhc);
 	wcd_mbhc_find_plug_and_report(mbhc, plug_type);
@@ -788,6 +800,14 @@ exit:
 		mbhc->mbhc_cb->hph_pull_down_ctrl(codec, true);
 
 	mbhc->mbhc_cb->lock_sleep(mbhc, false);
+
+	if (plug_type == MBHC_PLUG_TYPE_HEADPHONE)
+		ts3a227e_switch(TS3A227E_SWITCH_3POLE);
+	/* turn off hph on inserting to avoid leak issue, reopen it if needed*/
+	wcd_mbhc_clr_and_turnon_hph_padac(mbhc);
+	/* if user space hasn't turn on the switch, can set switch to off */
+	if (!karate_hp_switch_get())
+		karate_hp_switch_set(false, 0);
 	pr_debug("%s: leave\n", __func__);
 }
 
