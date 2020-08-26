@@ -26,6 +26,7 @@
 #include <linux/input.h>
 #include <linux/firmware.h>
 #include <linux/completion.h>
+#include <linux/switch.h>
 #include <sound/soc.h>
 #include <sound/jack.h>
 #include "msm-cdc-pinctrl.h"
@@ -904,7 +905,7 @@ static void wcd_mbhc_swch_irq_handler(struct wcd_mbhc *mbhc)
 		headset_type = ts3a227e_switch(TS3A227E_SWITCH_AUTO);
 		if (headset_type == TS3A227E_SWITCH_3POLE)
 			ts3a227e_switch(TS3A227E_SWITCH_4POLE_STD);
-
+ 	}
 	if (mbhc->mbhc_cb->micbias_enable_status)
 		micbias1 = mbhc->mbhc_cb->micbias_enable_status(mbhc,
 						MIC_BIAS_1);

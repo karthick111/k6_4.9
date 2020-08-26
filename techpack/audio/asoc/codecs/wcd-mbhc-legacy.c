@@ -9,6 +9,8 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  */
+
+#define DEBUG
 #include <linux/module.h>
 #include <linux/init.h>
 #include <linux/slab.h>
@@ -29,10 +31,23 @@
 #include <sound/jack.h>
 #include "wcd-mbhc-legacy.h"
 #include "wcd-mbhc-v2.h"
+#include "ts3a227e.h"
 
 static int det_extn_cable_en;
 module_param(det_extn_cable_en, int, 0664);
 MODULE_PARM_DESC(det_extn_cable_en, "enable/disable extn cable detect");
+
+static inline const char *plug_type_string(int plug_type)
+{
+    static const char *type_string[] =
+        {"invalid","none","headset","headphone","high_hph","gnd_mic_swap","anc_headphone"};
+
+    if (plug_type < 0 || plug_type > 6) {
+        pr_err("%s: plug type is invalid\n", __func__);
+        plug_type = 0;
+    }
+    return type_string[plug_type+1];
+}
 
 static bool wcd_mbhc_detect_anc_plug_type(struct wcd_mbhc *mbhc)
 {

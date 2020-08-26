@@ -441,10 +441,10 @@ static bool msm8952_swap_gnd_mic(struct snd_soc_codec *codec, bool active)
 			return false;
 		}
 	}
+	pr_debug("%s: swap select switch %d to %d\n", __func__, value, !value);
 #else
     ts3a227e_next_switch();
 #endif
-	pr_debug("%s: swap select switch %d to %d\n", __func__, value, !value);
 	return true;
 }
 

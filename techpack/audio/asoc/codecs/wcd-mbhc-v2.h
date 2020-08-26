@@ -542,6 +542,7 @@ struct wcd_mbhc {
 	bool is_btn_already_regd;
 	bool extn_cable_hph_rem;
 
+	struct switch_dev edev;
 	struct snd_soc_codec *codec;
 	/* Work to perform MBHC Firmware Read */
 	struct delayed_work mbhc_firmware_dwork;

@@ -2470,7 +2470,7 @@ static int msm_anlg_cdc_codec_enable_micbias(struct snd_soc_dapm_widget *w,
 	struct snd_soc_codec *codec = snd_soc_dapm_to_codec(w->dapm);
 	struct sdm660_cdc_priv *sdm660_cdc =
 				snd_soc_codec_get_drvdata(codec);
-	struct sdm660_cdc *mbhc = &sdm660_cdc->mbhc;
+        struct wcd_mbhc *mbhc = &sdm660_cdc->mbhc;
 	u16 micb_int_reg;
 	char *internal1_text = "Internal1";
 	char *internal2_text = "Internal2";
@@ -4209,8 +4209,8 @@ static int msm_anlg_cdc_soc_probe(struct snd_soc_codec *codec)
 
 	snd_soc_dapm_sync(dapm);
 
-	sdm660_cdc_priv->mbhc.edev.name = "h2w";
-	ret = switch_dev_register(&sdm660_cdc_priv->mbhc.edev);
+	sdm660_cdc->mbhc.edev.name = "h2w";
+	ret = switch_dev_register(&sdm660_cdc->mbhc.edev);
 	if (ret < 0) {
 	   dev_err(codec->dev, "switch_dev_register() failed: %d\n", ret);
 	   return ret;
