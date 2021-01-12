@@ -418,6 +418,58 @@ static void wcd_cancel_hs_detect_plug(struct wcd_mbhc *mbhc,
 	WCD_MBHC_RSC_LOCK(mbhc);
 }
 
+static void wcd_mbhc_clr_and_turnon_hph_padac(struct wcd_mbhc *mbhc)
+{
+        bool pa_turned_on = false;
+        u8 wg_time = 0;
+
+        WCD_MBHC_REG_READ(WCD_MBHC_HPH_CNP_WG_TIME, wg_time);
+        wg_time += 1;
+
+        mutex_lock(&mbhc->hphr_pa_lock);
+        if (test_and_clear_bit(WCD_MBHC_HPHR_PA_OFF_ACK,
+                               &mbhc->hph_pa_dac_state)) {
+                pr_debug("%s: HPHR clear flag and enable PA\n", __func__);
+                WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_HPHR_PA_EN, 1);
+                WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_HPHR_OCP_DET_EN, 1);
+                pa_turned_on = true;
+        }
+        mutex_unlock(&mbhc->hphr_pa_lock);
+        mutex_lock(&mbhc->hphl_pa_lock);
+        if (test_and_clear_bit(WCD_MBHC_HPHL_PA_OFF_ACK,
+                               &mbhc->hph_pa_dac_state)) {
+                pr_debug("%s: HPHL clear flag and enable PA\n", __func__);
+                WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_HPHL_PA_EN, 1);
+                WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_HPHL_OCP_DET_EN, 1);
+                pa_turned_on = true;
+        }
+        mutex_unlock(&mbhc->hphl_pa_lock);
+
+        if (pa_turned_on) {
+                pr_debug("%s: PA was turned on by MBHC and not by DAPM\n",
+                         __func__);
+                usleep_range(wg_time * 1000, wg_time * 1000 + 50);
+        }
+
+        if (test_and_clear_bit(WCD_MBHC_ANC0_OFF_ACK,
+                                &mbhc->hph_anc_state)) {
+                usleep_range(20000, 20100);
+                pr_debug("%s: HPHL ANC clear flag and enable ANC_EN\n",
+                        __func__);
+                if (mbhc->mbhc_cb->update_anc_state)
+                        mbhc->mbhc_cb->update_anc_state(mbhc->codec, true, 0);
+        }
+
+        if (test_and_clear_bit(WCD_MBHC_ANC1_OFF_ACK,
+                                &mbhc->hph_anc_state)) {
+                usleep_range(20000, 20100);
+                pr_debug("%s: HPHR ANC clear flag and enable ANC_EN\n",
+                        __func__);
+                if (mbhc->mbhc_cb->update_anc_state)
+                        mbhc->mbhc_cb->update_anc_state(mbhc->codec, true, 1);
+        }
+}
+
 /* called under codec_resource_lock acquisition */
 static void wcd_mbhc_detect_plug_type(struct wcd_mbhc *mbhc)
 {
