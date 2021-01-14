@@ -29,6 +29,7 @@
 #include <sound/jack.h>
 #include "wcd-mbhc-legacy.h"
 #include "wcd-mbhc-v2.h"
+#include "ts3a227e.h"
 
 static int det_extn_cable_en;
 module_param(det_extn_cable_en, int, 0664);
@@ -485,7 +486,7 @@ static void wcd_correct_swch_plug(struct work_struct *work)
 		if (!btn_result && !hs_comp_res)
 			plug_type = MBHC_PLUG_TYPE_HEADSET;
 		else if (!btn_result && hs_comp_res)
-			plug_type = MBHC_PLUG_TYPE_HIGH_HPH;
+			plug_type = MBHC_PLUG_TYPE_HEADSET; // do not detect high_hph, for selffie stick
 		else
 			plug_type = MBHC_PLUG_TYPE_INVALID;
 	} else {
@@ -499,7 +500,9 @@ static void wcd_correct_swch_plug(struct work_struct *work)
 		cross_conn = wcd_check_cross_conn(mbhc);
 		try++;
 	} while (try < mbhc->swap_thr);
-
+#ifdef CONFIG_SND_SOC_TS3A227E
+    cross_conn = 0;
+#endif
 	/*
 	 * Check for cross connection 4 times.
 	 * Consider the result of the fourth iteration.
@@ -593,11 +596,17 @@ correct_plug_type:
 		}
 
 		if ((!hs_comp_res) && (!is_pa_on)) {
+#ifdef CONFIG_SND_SOC_TS3A227E
+            /* because we already have the hardware based HPHL-HPHR validation, just bypass the default one */
+            wcd_check_cross_conn(mbhc);
+            ret = 0;
+#else
 			/* Check for cross connection*/
 			ret = wcd_check_cross_conn(mbhc);
+#endif
 			if (ret < 0) {
 				continue;
-			} else if (ret > 0) {
+			} else if (ret == 1) {
 				pt_gnd_mic_swap_cnt++;
 				no_gnd_mic_swap_cnt = 0;
 				if (pt_gnd_mic_swap_cnt <
@@ -648,7 +657,7 @@ correct_plug_type:
 		WCD_MBHC_REG_READ(WCD_MBHC_MIC_SCHMT_RESULT, mic_sch);
 		if (hs_comp_res && !(hphl_sch || mic_sch)) {
 			pr_debug("%s: cable is extension cable\n", __func__);
-			plug_type = MBHC_PLUG_TYPE_HIGH_HPH;
+			plug_type = MBHC_PLUG_TYPE_HEADSET; // do not detect high_hph, for selffie stick,  wwy
 			wrk_complete = true;
 		} else {
 			pr_debug("%s: cable might be headset: %d\n", __func__,
@@ -788,6 +797,12 @@ exit:
 		mbhc->mbhc_cb->hph_pull_down_ctrl(codec, true);
 
 	mbhc->mbhc_cb->lock_sleep(mbhc, false);
+
+	if (plug_type == MBHC_PLUG_TYPE_HEADPHONE)
+		ts3a227e_switch(TS3A227E_SWITCH_3POLE);
+	/* if user space hasn't turn on the switch, can set switch to off */
+	if (!karate_hp_switch_get())
+		karate_hp_switch_set(false, 0);
 	pr_debug("%s: leave\n", __func__);
 }
 
