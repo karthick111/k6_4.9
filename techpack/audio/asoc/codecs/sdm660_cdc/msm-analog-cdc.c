@@ -4205,7 +4205,7 @@ static int msm_anlg_cdc_soc_probe(struct snd_soc_codec *codec)
 	ret = switch_dev_register(&sdm660_cdc->mbhc.edev);
 	if (ret < 0) {
 	   dev_err(codec->dev, "switch_dev_register() failed: %d\n", ret);
-	   return ret;
+	   return 0;
 	}
 
 	return 0;
